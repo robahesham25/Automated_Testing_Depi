@@ -42,6 +42,7 @@ def generate_plan(request, llm_client=None, sandbox_mode=False):
         "Real Planner is not implemented yet."
     )
 
+
 def mock_generate_plan(request):
     scenario = Scenario(
         name="Invalid Login",
