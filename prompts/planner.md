@@ -25,4 +25,48 @@
 
 ## Output schema
 
-Return a JSON array validated against the `Scenario` contract defined in `contracts/scenario.py`.
+Return ONLY a valid JSON array — no explanation, no markdown fences, no extra text before or after it.
+
+Each object in the array must use **exactly** these field names:
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `name` | string | Short human-readable name for the scenario |
+| `steps` | array | Ordered list of step objects (see below) |
+| `expected_result` | string | What should be true after the last step |
+
+Each step object must use **exactly** these field names:
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `action` | string | One of: `navigate`, `click`, `type`, `press`, `select`, `snapshot` |
+| `target` | string or null | CSS selector, label text, or element description; null when not applicable |
+| `value` | string or null | Text to type, key to press, option to select; null when not applicable |
+
+Do **not** use `selector`, `text`, `url`, `element`, or any other field name — only `action`, `target`, `value`.
+
+Example output:
+
+```json
+[
+  {
+    "name": "Add a todo item",
+    "steps": [
+      {"action": "navigate", "target": null, "value": "https://demo.playwright.dev/todomvc"},
+      {"action": "type", "target": "input[placeholder='What needs to be done?']", "value": "Buy milk"},
+      {"action": "press", "target": null, "value": "Enter"}
+    ],
+    "expected_result": "The item 'Buy milk' appears in the list"
+  },
+  {
+    "name": "Complete a todo item",
+    "steps": [
+      {"action": "navigate", "target": null, "value": "https://demo.playwright.dev/todomvc"},
+      {"action": "type", "target": "input[placeholder='What needs to be done?']", "value": "Buy milk"},
+      {"action": "press", "target": null, "value": "Enter"},
+      {"action": "click", "target": ".todo-list li:first-child .toggle", "value": null}
+    ],
+    "expected_result": "The item is marked as completed"
+  }
+]
+```

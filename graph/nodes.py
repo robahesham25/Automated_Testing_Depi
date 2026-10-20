@@ -47,14 +47,12 @@ def intake_node(state: TestRunState) -> dict:
 
 
 def planner_node(state: TestRunState) -> dict:
-    from agents.planner import generate_plan
+    if state.get("sandbox_mode", False):
+        from agents.planner import mock_generate_plan
+        return {"test_plan": mock_generate_plan(state["test_request"])}
 
-    scenarios = generate_plan(
-        request=state["test_request"],
-        sandbox_mode=state.get("sandbox_mode", False),
-    )
-
-    return {"test_plan": scenarios}
+    from agents.planner import run_planner
+    return run_planner(state)
 
 
 def codegen_node(state: TestRunState, config: RunnableConfig | None = None) -> dict:

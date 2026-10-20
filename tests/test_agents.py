@@ -16,12 +16,75 @@ from agents.codegen import (
 from llm.errors import LLMUnavailableError
 
 # --- planner ---
+from unittest.mock import MagicMock, patch
 
-# def test_planner_output_validates_as_scenario_list() -> None:
-#     -> With a mocked LLM returning valid JSON, run_planner returns a non-empty list[Scenario]
+from langchain_core.messages import AIMessage
 
-# def test_planner_respects_scenario_cap() -> None:
-#     -> scenario_cap=2: planner must not return more than 2 scenarios
+from agents.planner import _parse_scenarios, run_planner
+from contracts.scenario import Scenario
+
+
+def _fake_model(reply_text: str) -> MagicMock:
+    """Fake LangChain model: skips tool calls, returns reply_text immediately."""
+    msg = AIMessage(content=reply_text)
+    model = MagicMock()
+    model.bind_tools.return_value = model
+    model.invoke.return_value = msg
+    return model
+
+
+def _planner_state(scenario_cap: int = 3) -> dict:
+    return {
+        "test_request": {
+            "requirements": "Test the todo app",
+            "planner_model": "openai:gpt-4o",
+            "scenario_cap": scenario_cap,
+        },
+        "target_url": "https://demo.playwright.dev/todomvc",
+        "errors": [],
+    }
+
+
+_VALID_JSON = json.dumps([
+    {
+        "name": "Add a todo item",
+        "steps": [{"action": "type", "target": "input", "value": "Buy milk"}],
+        "expected_result": "Todo appears in the list",
+    },
+    {
+        "name": "Complete a todo item",
+        "steps": [{"action": "click", "target": "checkbox"}],
+        "expected_result": "Todo is marked as done",
+    },
+    {
+        "name": "Empty todo is rejected",
+        "steps": [{"action": "click", "target": "Add button"}],
+        "expected_result": "No new todo is added",
+    },
+])
+
+
+def test_planner_output_validates_as_scenario_list() -> None:
+    with patch("agents.planner.get_model", return_value=_fake_model(_VALID_JSON)):
+        result = run_planner(_planner_state(), mcp_tools=[])
+    assert "test_plan" in result
+    assert len(result["test_plan"]) >= 1
+    for item in result["test_plan"]:
+        Scenario.model_validate(item)
+
+
+def test_planner_respects_scenario_cap() -> None:
+    with patch("agents.planner.get_model", return_value=_fake_model(_VALID_JSON)):
+        result = run_planner(_planner_state(scenario_cap=2), mcp_tools=[])
+    assert len(result["test_plan"]) <= 2
+
+
+def test_planner_does_not_write_playwright_code() -> None:
+    with patch("agents.planner.get_model", return_value=_fake_model(_VALID_JSON)):
+        result = run_planner(_planner_state(), mcp_tools=[])
+    for scenario in result["test_plan"]:
+        combined = json.dumps(scenario)
+        assert "await page." not in combined
 
 # def test_planner_does_not_write_playwright_code() -> None:
 #     -> Planner output must contain no "await page." strings
