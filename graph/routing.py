@@ -32,3 +32,122 @@ Must not: call any LLM, modify state, or guess the next node
 
 # def route_after_apply_fix(state: TestRunState) -> str:
 #     -> Always: return "validate"  (patched files must be re-validated before re-execution)
+
+
+
+from graph.state import TestRunState
+
+
+def route_after_execute(state: TestRunState) -> str:
+    """
+    Choose the next step after execution.
+    This function does not modify state.
+    """
+
+    status = state.get("terminal_status")
+
+    if status == "PASS":
+        return "report"
+
+    if status == "FAIL":
+        return "analyze"
+
+    if status in ("BLOCKED", "ERROR"):
+        return "report"
+
+    return "report"
+
+def route_after_fix_approval(state: TestRunState) -> str:
+    decision = state.get("approval_decision")
+
+    if decision == "approved":
+        return "apply_fix"
+
+    return "report"
+
+def route_after_intake(state: TestRunState) -> str:
+    if state.get("terminal_status") in ("BLOCKED", "ERROR"):
+        return "report"
+
+    if not state.get("target_url"):
+        return "report"
+
+    return "planner"
+
+
+def route_after_validate(state: TestRunState) -> str:
+    if state.get("terminal_status") in ("BLOCKED", "ERROR"):
+        return "report"
+
+    if state.get("validation_status") == "valid":
+        return "execute"
+
+    return "report"
+
+
+
+def route_after_analyze(state: TestRunState) -> str:
+
+    # 1. Stop if the run already failed
+    if state.get("terminal_status") in ("ERROR", "BLOCKED"):
+        return "report"
+
+    # 2. Only Test failures can be healed
+    if state.get("failure_type") != "Test":
+        return "report"
+
+    # 3. Maximum two healing attempts
+    if state.get("healing_retry_count", 0) >= 2:
+        return "report"
+
+    # 4. Preserve existing Sandbox behavior
+    if state.get("sandbox_mode", False):
+        return "fix_proposal"
+
+    # 5. Check the real Analyzer output
+    analysis = state.get("failure_analysis")
+
+    if not isinstance(analysis, dict):
+        return "report"
+
+    if (
+        analysis.get("failure_type") != "Test"
+        or analysis.get("fix_required") is not True
+    ):
+        return "report"
+
+    # 6. Allow high-confidence failures only
+    if analysis.get("confidence", "low") != "high":
+        return "report"
+
+    return "fix_proposal"
+
+
+
+def route_after_apply_fix(state: TestRunState) -> str:
+    if state.get("mock_fix_applied"):
+        return "validate"
+
+    return "report"
+
+
+def route_after_fix_proposal(state: TestRunState) -> str:
+    """
+    Only send a successfully generated fix
+    to Human Fix Approval.
+    """
+
+    # Stop if the node reported a terminal error
+    if state.get("terminal_status") in ("ERROR", "BLOCKED"):
+        return "report"
+
+    # Check that a proposed patch exists
+    proposal = state.get("fix_proposal")
+
+    if (
+        not isinstance(proposal, dict)
+        or not proposal.get("patch_diff")
+    ):
+        return "report"
+
+    return "fix_approval"
